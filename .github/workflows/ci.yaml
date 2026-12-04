@@ -56,3 +56,36 @@ jobs:
           SOFTHSM2_CONF: ${{ github.workspace }}/softhsm2.conf
         run: |
           go test -v ./...
+
+  build:
+    name: Build image and chart
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: make docker-build
+
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      # The same script packages the chart in a release.
+      - name: Package chart
+        run: .github/scripts/package-chart.sh 0.0.0-dev ghcr.io/open-component-model/signing-server
+
+  release-scripts:
+    name: Release script tests
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run tests
+        run: node --test '.github/scripts/*.test.mjs'

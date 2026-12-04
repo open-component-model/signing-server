@@ -1,0 +1,35 @@
+# OCM component built by .github/workflows/publish-component.yaml.
+# ${VERSION}, ${IMAGE_REF} and ${CHART_REF} come from the environment of that
+# step; both references are pinned by digest. Resource identities match the
+# component versions released before 0.4.2.
+name: ocm.software/signing-server
+version: "${VERSION}"
+provider:
+  name: ocm.software
+resources:
+  - name: signing-server
+    type: ociImage
+    version: "${VERSION}"
+    relation: local
+    access:
+      type: OCIImage/v1
+      imageReference: "${IMAGE_REF}"
+  - name: signing-server
+    type: helmChart
+    version: "${VERSION}"
+    extraIdentity:
+      type: helmChart
+    relation: local
+    access:
+      type: OCIImage/v1
+      imageReference: "${CHART_REF}"
+  # Tells tools that relocate the image which chart values hold its reference.
+  - name: signing-server
+    type: helmchart-imagemap
+    version: "${VERSION}"
+    extraIdentity:
+      type: helmchart-imagemap
+    relation: local
+    input:
+      type: File/v1
+      path: helmchart-imagemap.json

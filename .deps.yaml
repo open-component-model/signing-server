@@ -1,0 +1,21 @@
+# deps (https://github.com/open-component-model/deps) opens the dependency-update PRs,
+# see .github/workflows/deps.yaml. Check a change with `deps plan [--show-skipped]`,
+# `deps config describe <key>` documents a key.
+version: 1
+minimumReleaseAge: 5 days
+schedule: ['* * * * 0'] # new PRs on Sundays; security updates are not held back
+labels: [kind/dependency, kind/chore]
+dashboard:
+  enabled: true
+rules:
+  - managers: [github-actions] # one PR for all actions
+    group: GitHub Actions
+    addLabels: [kind/skip-release-notes, component/github-actions]
+  - managers: [gomod] # one PR for non-breaking bumps, majors on their own
+    updateTypes: [minor, patch]
+    group: Go modules
+# `# deps: <datasource> <name>` markers for versions no manager parses natively,
+# e.g. the OCM CLI version in publish-component.yaml. The marker sits on the line
+# above the version.
+custom:
+  - files: ['.github/workflows/*.yaml']

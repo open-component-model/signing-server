@@ -1,31 +1,173 @@
 name: Release
+
+# Releases main without creating commits. The release bot tags the version
+# before anything is built, so a version is handed out only once. "Re-run
+# failed jobs" resumes a failed release; a new run takes the next version.
+#   1. preprocess         approval (environment "release"), verify main
+#   2. reserve-release    release bot creates the version tag
+#                         (environment "release-branch")
+#   3. build              image + Helm chart to GHCR, signed and attested
+#   4. publish-component  OCM component ocm.software/signing-server, signed
+#   5. github-release     GitHub release for the existing tag
+
 on:
   workflow_dispatch:
     inputs:
-      next-version:
+      bump:
+        description: Which part of the highest reserved or released version to increase.
         type: choice
         options:
           - bump-minor
           - bump-patch
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yaml
+  preprocess:
+    name: Preprocess
+    runs-on: ubuntu-latest
+    environment: # require approval to run
+      name: release
+      deployment: false
+    permissions: {}
+    steps:
+      - name: Verify branch
+        run: |
+          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "::error::releases are made from main, not ${GITHUB_REF}"
+            exit 1
+          fi
+
+  reserve-release:
+    name: Reserve release version
+    runs-on: ubuntu-latest
+    needs:
+      - preprocess
+    environment:
+      name: release-branch
+      deployment: false
     permissions:
       contents: read
-      packages: write
-      id-token: write
-    with:
-      mode: release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      owner: ${{ steps.version.outputs.owner }}
+      previous-tag: ${{ steps.tag.outputs.previous-tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all tags
+          persist-credentials: false
+      - name: Generate app token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      - name: Determine version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          OWNER: ${{ github.repository_owner }}
+        run: node .github/scripts/release-version.mjs
+      # Creating the tag fails if it exists, so no other run can use this version.
+      - name: Create tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          previous="$(gh release list --repo "${GITHUB_REPOSITORY}" --exclude-drafts --exclude-pre-releases \
+            --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          echo "previous-tag=${previous}" >> "${GITHUB_OUTPUT}"
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${VERSION}" -f sha="${GITHUB_SHA}"
 
-  release-to-github-and-bump:
-    uses: gardener/cc-utils/.github/workflows/release.yaml@master
+  build-and-publish-artifacts:
+    name: Build and publish OCI artifacts
     needs:
-      - build
+      - reserve-release
+    uses: ./.github/workflows/build.yaml
     permissions:
-      contents: write
-      packages: write
+      artifact-metadata: write
+      attestations: write
+      contents: read
       id-token: write
+      packages: write
     with:
-      release-commit-target: branch
-      next-version: ${{ inputs.next-version }}
+      version: ${{ needs.reserve-release.outputs.version }}
+      image-repository: ghcr.io/${{ needs.reserve-release.outputs.owner }}/signing-server
+      chart-repository: ghcr.io/${{ needs.reserve-release.outputs.owner }}/signing-server/charts
+
+  publish-component:
+    name: Publish OCM component
+    needs:
+      - reserve-release
+      - build-and-publish-artifacts
+    uses: ./.github/workflows/publish-component.yaml
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    with:
+      version: ${{ needs.reserve-release.outputs.version }}
+      image-repository: ghcr.io/${{ needs.reserve-release.outputs.owner }}/signing-server
+      image-digest: ${{ needs.build-and-publish-artifacts.outputs.image-digest }}
+      chart-repository: ghcr.io/${{ needs.reserve-release.outputs.owner }}/signing-server/charts
+      chart-digest: ${{ needs.build-and-publish-artifacts.outputs.chart-digest }}
+      ocm-repository: ghcr.io/${{ needs.reserve-release.outputs.owner }}
+
+  github-release:
+    name: Create GitHub release
+    runs-on: ubuntu-latest
+    needs:
+      - reserve-release
+      - build-and-publish-artifacts
+      - publish-component
+    environment:
+      name: release-branch
+      deployment: false
+    permissions: {}
+    steps:
+      - name: Generate app token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VERSION: ${{ needs.reserve-release.outputs.version }}
+          PREVIOUS_TAG: ${{ needs.reserve-release.outputs.previous-tag }}
+          OWNER: ${{ needs.reserve-release.outputs.owner }}
+          IMAGE_DIGEST: ${{ needs.build-and-publish-artifacts.outputs.image-digest }}
+          CHART_DIGEST: ${{ needs.build-and-publish-artifacts.outputs.chart-digest }}
+        run: |
+          set -euo pipefail
+
+          notes="## Artifacts
+
+          - Image: \`ghcr.io/${OWNER}/signing-server:${VERSION}@${IMAGE_DIGEST}\`
+          - Helm chart: \`oci://ghcr.io/${OWNER}/signing-server/charts/signing-server\` version \`${VERSION}\` (\`${CHART_DIGEST}\`)
+          - OCM component: \`ghcr.io/${OWNER}//ocm.software/signing-server:${VERSION}\`"
+
+          args=(
+            --repo "${GITHUB_REPOSITORY}"
+            --verify-tag
+            --title "${VERSION}"
+            --generate-notes
+            --notes "${notes}"
+          )
+          if [[ -n "${PREVIOUS_TAG}" ]]; then
+            args+=(--notes-start-tag "${PREVIOUS_TAG}")
+          fi
+
+          gh release create "${VERSION}" "${args[@]}"

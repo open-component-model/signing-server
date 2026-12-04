@@ -1,0 +1,14 @@
+{
+  "helmchartResource": {
+    "name": "signing-server"
+  },
+  "imageMapping": [
+    {
+      "resource": {
+        "name": "signing-server"
+      },
+      "repository": "image.repository",
+      "tag": "image.tag"
+    }
+  ]
+}
