@@ -244,6 +244,24 @@ To generate a client certificate perform the following steps. These steps are op
 - Run `./signing-server --server` to locally run the server. Run `./signing-server --help` to get help on the correct configuration
 - Use `hack/run` to create necessary keys and certificates and run the server.
 
+### Releases
+
+Releases are versioned by git tags and published to GHCR, starting with the next release after 0.3.0 (earlier releases are in `europe-docker.pkg.dev/gardener-project/releases`). Image and chart are signed with cosign (keyless) and carry GitHub build attestations; the OCM component version is signed with Sigstore (keyless):
+
+- Image: `ghcr.io/open-component-model/signing-server:<version>`
+- Helm chart: `oci://ghcr.io/open-component-model/signing-server/charts/signing-server` (its default `image` points to the image above)
+- OCM component: `ocm.software/signing-server` in the OCM repository `ghcr.io/open-component-model`
+
+The release bot tags the version on `main` before anything is published, so a version is handed out only once. A failed release is resumed with "Re-run failed jobs"; a new run takes the next version, so versions can have gaps. The publishing jobs fail if a GitHub release for the version already exists, so released artifacts are not replaced.
+
+Before the first release, the release bot must be installed with **Contents: write**. Environment `release` provides approval; environment `release-branch` provides the secrets `RELEASE_BOT_CLIENT_ID` and `RELEASE_BOT_PRIVATE_KEY` for `main`. The bot creates the version tag and later the GitHub release for it.
+
+To install a release:
+
+```sh
+helm upgrade <release-name> oci://ghcr.io/open-component-model/signing-server/charts/signing-server --version <version> -f <values-file> --install
+```
+
 ### Run in K8s Cluster
 
 - Clone this repository to your local machine

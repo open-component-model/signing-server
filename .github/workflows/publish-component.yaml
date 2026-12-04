@@ -1,0 +1,114 @@
+name: Publish OCM component
+
+# Builds the OCM component ocm.software/signing-server from
+# .ocm/component-constructor.yaml in a local transport archive, signs it
+# (keyless Sigstore) and transfers it to the OCM repository.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Bare semver, no leading 'v' (0.5.0)
+        required: true
+        type: string
+      image-repository:
+        description: Image repository without tag
+        required: true
+        type: string
+      image-digest:
+        description: Digest of the already published image
+        required: true
+        type: string
+      chart-repository:
+        description: OCI repository holding the chart
+        required: true
+        type: string
+      chart-digest:
+        description: Digest of the already published Helm chart
+        required: true
+        type: string
+      ocm-repository:
+        description: OCM repository to publish to, e.g. ghcr.io/open-component-model
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Re-running a job of a finished release must not replace its artifacts.
+      - name: Refuse to republish a released version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          released="$(gh release list --repo "${GITHUB_REPOSITORY}" --limit 1000 --json tagName \
+            --jq 'map(select(.tagName == env.VERSION)) | length')"
+          if [[ "${released}" != 0 ]]; then
+            echo "::error::${VERSION} is already released; its artifacts are not replaced"
+            exit 1
+          fi
+      - name: Install OCM CLI
+        uses: open-component-model/ocm-setup-action@585a852942b7fb3a1171c02eeb2d24e8deace9e6 # v2.0.0
+        with:
+          version: 0.25.0
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Write OCM config
+        run: |
+          cat > "$HOME/.ocmconfig" <<EOF
+          type: generic.config.ocm.software/v1
+          configurations:
+            - type: credentials.config.ocm.software
+              repositories:
+                - repository:
+                    type: DockerConfig/v1
+                    dockerConfigFile: $HOME/.docker/config.json
+                    propagateConsumerIdentity: true
+            - type: signing.config.ocm.software/v1alpha1
+              signer:
+                type: SigstoreSigningConfiguration/v1alpha1
+          EOF
+      - name: Create component version
+        env:
+          VERSION: ${{ inputs.version }}
+          IMAGE_REF: ${{ inputs.image-repository }}:${{ inputs.version }}@${{ inputs.image-digest }}
+          CHART_REF: ${{ inputs.chart-repository }}/signing-server:${{ inputs.version }}@${{ inputs.chart-digest }}
+        run: |
+          ocm add componentversion \
+            --config "$HOME/.ocmconfig" \
+            --repository "ctf::transport-archive" \
+            --constructor .ocm/component-constructor.yaml
+      - name: Sign component version (keyless Sigstore)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          ocm sign componentversion \
+            --config "$HOME/.ocmconfig" \
+            "ctf::transport-archive//ocm.software/signing-server:${VERSION}"
+      - name: Publish component version
+        env:
+          VERSION: ${{ inputs.version }}
+          OCM_REPOSITORY: ${{ inputs.ocm-repository }}
+        run: |
+          ocm transfer componentversion \
+            --config "$HOME/.ocmconfig" \
+            "ctf::transport-archive//ocm.software/signing-server:${VERSION}" \
+            "oci::${OCM_REPOSITORY}"
+          echo "- OCM component: \`${OCM_REPOSITORY}//ocm.software/signing-server:${VERSION}\`" >> "${GITHUB_STEP_SUMMARY}"
