@@ -64,7 +64,7 @@ jobs:
         uses: open-component-model/ocm-setup-action@585a852942b7fb3a1171c02eeb2d24e8deace9e6 # v2.0.0
         with:
           # deps: github-releases open-component-model/open-component-model
-          version: 0.25.0
+          version: 0.26.0
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
