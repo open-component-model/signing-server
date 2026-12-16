@@ -1,10 +1,80 @@
 version = 1
-SPDX-PackageName = "OCM Signing Server"
-SPDX-PackageSupplier = "Jonas Brand <j.brand@sap.com>"
+SPDX-PackageName = "signing-server"
+SPDX-PackageSupplier = "open-component-model-tsc@lists.neonephos.org"
 SPDX-PackageDownloadLocation = "https://github.com/open-component-model/signing-server"
+SPDX-PackageComment = "The code in this project may include calls to APIs (\"API Calls\") of\n third-party products or services developed outside of this project\n (\"External Products\").\n \"APIs\" means application programming interfaces, as well as their respective\n specifications and implementing code that allows software to communicate with\n other software.\n API Calls to External Products are not licensed under the open source license\n that governs this project. The use of such API Calls and related External\n Products are subject to applicable additional agreements with the relevant\n provider of the External Products. In no event shall the open source license\n that governs this project grant any rights in or to any External Products,or\n alter, expand or supersede any terms of the applicable additional agreements."
 
 [[annotations]]
 path = "**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = ["2025 SAP SE or an SAP affiliate company and Open Component Model contributors \\", "<j.brand@sap.com>"]
+SPDX-FileCopyrightText = "Copyright Open Component Model contributors."
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "pkg/crypto11/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "Copyright 2024 Thales Group",
+    "Copyright Open Component Model contributors.",
+]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = "vendor/github.com/google/uuid/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (c) 2009,2014 Google Inc."
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "vendor/github.com/gorilla/mux/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (c) 2023 The Gorilla Authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "vendor/github.com/miekg/pkcs11/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (c) 2013 Miek Gieben"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "vendor/github.com/pkg/errors/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (c) 2015, Dave Cheney <dave@cheney.net>"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = "vendor/github.com/spf13/pflag/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "Copyright (c) 2012 Alex Ogier",
+    "Copyright (c) 2012 The Go Authors",
+]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "vendor/go.uber.org/multierr/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (c) 2017-2021 Uber Technologies, Inc."
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "vendor/go.uber.org/zap/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (c) 2016-2024 Uber Technologies, Inc."
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "vendor/golang.org/x/crypto/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright 2009 The Go Authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "vendor/software.sslmate.com/src/go-pkcs12/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "Copyright (c) 2015, 2018, 2019 Opsmate, Inc.",
+    "Copyright (c) 2009 The Go Authors",
+]
+SPDX-License-Identifier = "BSD-3-Clause"
