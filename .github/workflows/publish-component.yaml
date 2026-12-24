@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
       - name: Install OCM CLI
-        uses: open-component-model/ocm-setup-action@585a852942b7fb3a1171c02eeb2d24e8deace9e6 # v2.0.0
+        uses: open-component-model/ocm-setup-action@2db20af411ba3c673a80be0920522cf89a8a02b3 # v2.1.0
         with:
           # deps: github-releases open-component-model/open-component-model
           version: 0.26.0
